@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sub-1:55 Half Marathon Coach</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind class-based dark mode
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0B0E14',
+            charcoal: '#121722',
+            slatecard: '#181F2E',
+            darkborder: '#242E42'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #0B0E14;
+      --bg-surface: #121722;
+      --ink-primary: #F1F5F9;
+      --ink-secondary: #94A3B8;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121722;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #242E42;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    html:not(.dark) ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    html:not(.dark) ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900 dark:bg-[#0B0E14] dark:text-[#F1F5F9] transition-colors duration-200">
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+  <script type="module">
+    /**
+     * Sub-1:55 Half Marathon Coach (Cloud Accounts)
+     * Single-page HTML/JS bundle with Firebase Auth + Firestore per-user persistence.
+     * Note: Replace FIREBASE_CONFIG placeholders with your Firebase web project keys,
+     * and configure Firestore security rules so users can read/write only /users/{uid}.
+     */
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Replace these values with your Firebase Web App configuration
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_FIREBASE_APP_ID"
+    };
+
+    const isFirebaseConfigured = !Object.values(FIREBASE_CONFIG).some(
+      val => typeof val === 'string' && val.startsWith('YOUR_')
+    );
+
+    let app = null;
+    let auth = null;
+    let db = null;
+
+    if (isFirebaseConfigured) {
+      try {
+        app = initializeApp(FIREBASE_CONFIG);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      } catch (initErr) {
+        console.error('Firebase initialization failed:', initErr);
+      }
+    }
+
+    const DEFAULT_TODAY_ISO = '2026-12-14'; // Monday, Dec 14, 2026 (Week 2)
+    const PLAN_START_ISO = '2026-12-07';  // Monday, Dec 7, 2026 (Week 1)
+    const RACE_DAY_ISO = '2027-05-29';    // Saturday, May 29, 2027 (Week 25)
+
+    // Pace Zones Reference
+    const PACE_ZONES = [
+      {
+        zone: 'Zone 1',
+        label: 'Recovery',
+        paceKm: '6:30 – 7:00 /km',
+        paceMi: '10:28 – 11:15 /mi',
+        rpe: 'RPE 2–3',
+        hr: '60–70% HRmax',
+        purpose: 'Active blood flow to load-bearing tissues with negligible mechanical shear.'
+      },
+      {
+        zone: 'Zone 2',
+        label: 'Aerobic Base',
+        paceKm: '6:05 – 6:30 /km',
+        paceMi: '9:47 – 10:28 /mi',
+        rpe: 'RPE 3–4',
+        hr: '70–78% HRmax',
+        purpose: 'Maximizes mitochondrial density, capillary bed development, and slow-twitch recruitment.'
+      },
+      {
+        zone: 'Zone 3',
+        label: 'Steady Endurance',
+        paceKm: '5:45 – 6:00 /km',
+        paceMi: '9:15 – 9:39 /mi',
+        rpe: 'RPE 5–6',
+        hr: '79–84% HRmax',
+        purpose: 'Builds muscular fatigue resistance and shifts fat-to-carb utilization curve.'
+      },
+      {
+        zone: 'HMP',
+        label: 'Half Marathon Pace (Goal: 5:27/km)',
+        paceKm: '5:25 – 5:30 /km',
+        paceMi: '8:43 – 8:51 /mi',
+        rpe: 'RPE 7.0',
+        hr: '85–88% HRmax',
+        purpose: 'Race-specific neuromuscular rhythm, biomechanical economy, and mental familiarity.'
+      },
+      {
+        zone: 'Threshold',
+        label: 'Lactate Threshold',
+        paceKm: '5:08 – 5:18 /km',
+        paceMi: '8:16 – 8:32 /mi',
+        rpe: 'RPE 7.5–8',
+        hr: '88–91% HRmax',
+        purpose: 'Shifts anaerobic threshold rightward and improves lactate clearance.'
+      },
+      {
+        zone: 'VO2 Max',
+        label: 'Aerobic Power',
+        paceKm: '4:45 – 5:00 /km',
+        paceMi: '7:39 – 8:03 /mi',
+        rpe: 'RPE 8.5–9',
+        hr: '92–96% HRmax',
+        purpose: 'Enhances maximal stroke volume, oxygen uptake, and upper-end leg turnover.'
+      },
+      {
+        zone: 'Strides',
+        label: 'Neuromuscular',
+        paceKm: '4:15 – 4:35 /km',
+        paceMi: '6:50 – 7:22 /mi',
+        rpe: 'RPE 9.0',
+        hr: 'Neuromuscular',
+        purpose: '15–20s smooth accelerations without lactate fatigue; sharpens posture and turnover.'
+      }
+    ];
+
+    const RACE_SPLITS = [
+      {
+        segment: 'Km 1.0 – 5.0',
+        paceKm: '5:30 – 5:32 /km',
+        paceMi: '8:51 – 8:54 /mi',
+        focus: 'Controlled restraint; smooth mechanical cadence (170–180 spm); let heart rate settle below threshold.'
+      },
+      {
+        segment: 'Km 5.0 – 15.0',
+        paceKm: '5:26 – 5:28 /km',
+        paceMi: '8:45 – 8:48 /mi',
+        focus: 'Lock into goal rhythm (~5:27/km avg); steady turnover; execute scheduled gels and fluids cleanly.'
+      },
+      {
+        segment: 'Km 15.0 – 21.1',
+        paceKm: '5:20 – 5:25 /km',
+        paceMi: '8:35 – 8:43 /mi',
+        focus: 'Controlled late-race kick; zero walking; maintain tall posture and relaxed arm drive to break 1:55:00.'
+      }
+    ];
+
+    const FOUR_GOLDEN_RULES = [
+      {
+        num: '01',
+        title: 'Strict Volume & Progression Ceilings',
+        detail: 'Weekly running volume expands gradually with a mandatory 25–35% volume deload every fourth week (Weeks 4, 8, 12, 16, 19) to allow passive tissue matrix remodeling.'
+      },
+      {
+        num: '02',
+        title: 'Hard Days Hard, Easy Days Easy',
+        detail: 'Heavy lower-body tendon strength (Session A) is stacked on Wednesday afternoons with your primary quality run so tendons get 36–48 hours of low-strain recovery afterward.'
+      },
+      {
+        num: '03',
+        title: 'Heavy Slow Resistance (HSR) & Isometrics',
+        detail: 'Tendon fibroblasts require heavy strain (70–80% 1RM with 3s eccentric lowers) and sustained isometric holds (35–45s) to stimulate collagen cross-linking—light high-rep circuits are not enough.'
+      },
+      {
+        num: '04',
+        title: 'Targeted Cadence Control (170–180 spm)',
+        detail: 'Maintaining 170–180 steps per minute keeps foot strike closer under your center of mass, cutting braking shear and patellofemoral joint stress.'
+      }
+    ];
+
+    // Non-running exercise routines
+    const NON_RUNNING_ROUTINES = {
+      footPrehab: {
+        title: 'Foot, Ankle & Shin Prehab',
+        duration: '10–12 min',
+        when: 'Immediately after easy run / cross-training',
+        exercises: [
+          {
+            name: 'Short-Foot Arch Domed Holds',
+            setsReps: '3 × 30 sec / leg',
+            tempo: 'Isometric hold',
+            cues: 'Plant foot flat; pull ball of big toe toward heel without curling toes; keep medial arch domed.',
+            videoTitle: 'Arch Lift / Doming (Short Foot)',
+            videoUrl: 'https://www.youtube.com/watch?v=7EQ_9LfUYcM'
+          },
+          {
+            name: 'Rathleff Protocol Heel Raises',
+            setsReps: '3 × 10–12 reps',
+            tempo: '3s up, 2s hold top, 3s lower',
+            cues: 'Roll a small towel under your big toe on a step to engage the windlass mechanism.',
+            videoTitle: 'Plantar Fasciitis Exercises — Rathleff Protocol',
+            videoUrl: 'https://www.youtube.com/watch?v=ja_y_Pi1oK0'
+          },
+          {
+            name: 'Tibialis Anterior Wall Raises',
+            setsReps: '3 × 15–20 reps',
+            tempo: '1s hold top, slow lower',
+            cues: 'Heels ~45 cm from wall; pull toes hard toward shins to build anterior shin resilience.',
+            videoTitle: 'Tibialis Anterior Raises',
+            videoUrl: 'https://www.youtube.com/watch?v=pQcvW08rnAk'
+          },
+          {
+            name: 'Banded Ankle Eversion & Inversion',
+            setsReps: '2 × 12 reps / direction',
+            tempo: 'Controlled 2s return',
+            cues: 'Isolate movement at the ankle joint while keeping knee and shin quiet.',
+            videoTitle: 'Ankle Resistance Band Exercises',
+            videoUrl: 'https://www.youtube.com/watch?v=QPZDLanJwEk'
+          }
+        ]
+      },
+      mobilityCore: {
+        title: 'Hip/Ankle Mobility & Core Stability',
+        duration: '12–15 min',
+        when: 'After Tuesday easy Zone 2 treadmill run',
+        exercises: [
+          {
+            name: '90/90 Hip Mobility Transitions',
+            setsReps: '2 × 6 slow transitions / side',
+            tempo: 'Slow & controlled',
+            cues: 'Sit tall and rotate knees smoothly side to side to open internal and external hip rotation.',
+            videoTitle: 'How to 90-90 Hip Mobility Exercise',
+            videoUrl: 'https://www.youtube.com/watch?v=FM7-7-a0FLg'
+          },
+          {
+            name: 'Ankle Dorsiflexion Knee-to-Wall Oscillations',
+            setsReps: '2 × 30–45 sec / side',
+            tempo: 'Gentle rhythmic pulses',
+            cues: 'Keep heel planted flat on floor while guiding knee forward over toes.',
+            videoTitle: 'Ankle Dorsiflexion Mobility',
+            videoUrl: 'https://www.youtube.com/watch?v=7jOwuwNk8OM'
+          },
+          {
+            name: 'Dead Bug',
+            setsReps: '3 × 8 slow reps / side',
+            tempo: 'Controlled exhale on extension',
+            cues: 'Press lower back flat into floor; extend opposite arm and leg without rib flare.',
+            videoTitle: 'Dead Bug Exercise For Core Stability',
+            videoUrl: 'https://www.youtube.com/watch?v=o4GKiEoYClI'
+          },
+          {
+            name: 'Bird Dog',
+            setsReps: '3 × 8 reps / side (3s hold)',
+            tempo: '3s steady reach',
+            cues: 'Reach long through heel and fingertips while keeping hips and pelvis level.',
+            videoTitle: 'Dead Bug and Bird Dog Core Exercises',
+            videoUrl: 'https://www.youtube.com/watch?v=a2VmPU3th2M'
+          }
+        ]
+      },
+      sessionA: {
+        title: 'Session A: Heavy Lower-Body & Tendon Strength',
+        duration: '45–50 min',
+        when: 'Wednesday PM (paired with quality run; 15g collagen + 50mg Vit C 45–60 min prior)',
+        exercises: [
+          {
+            name: 'Spanish Squat Isometric Hold (Patellar Tendon)',
+            setsReps: '4 × 35–45 sec (60s rest)',
+            tempo: 'Heavy isometric hold',
+            cues: 'Heavy band behind knees; vertical shins, upright torso, knees bent 70–80°.',
+            videoTitle: 'Spanish Squats for Knee Pain',
+            videoUrl: 'https://www.youtube.com/watch?v=wT4DjGCFmXU'
+          },
+          {
+            name: 'Heavy Slow Resistance (HSR) Goblet or Front Squat',
+            setsReps: '3 × 6–8 reps (2 min rest)',
+            tempo: '3s eccentric lower, 1s pause',
+            cues: '70–80% 1RM; control the 3-second lowering phase and drive up cleanly.',
+            videoTitle: 'How a Slow Eccentrics Squat Should Look',
+            videoUrl: 'https://www.youtube.com/watch?v=jnVvaM2kg_g'
+          },
+          {
+            name: 'Deficit Single-Leg Romanian Deadlift',
+            setsReps: '3 × 8 reps / leg (90s rest)',
+            tempo: '3s hinge descent',
+            cues: 'Stand on low step/plate; hinge at hips, keep pelvis square, grip ground with foot.',
+            videoTitle: 'The BEST Single-Leg RDL Tutorial',
+            videoUrl: 'https://www.youtube.com/watch?v=Zfr6wizR8rs'
+          },
+          {
+            name: 'Elevated Step-Downs',
+            setsReps: '3 × 10 reps / leg (60s rest)',
+            tempo: '3s slow descent',
+            cues: '15–20 cm step; lightly tap heel down while tracking knee over mid-foot.',
+            videoTitle: 'Do You Know HOW to Do Step Downs Properly?',
+            videoUrl: 'https://www.youtube.com/watch?v=z87nPg4ac0o'
+          },
+          {
+            name: 'Nordic Hamstring Curls',
+            setsReps: '3 × 5–6 reps (90s rest)',
+            tempo: '4–5s slow eccentric lower',
+            cues: 'Ankles anchored; keep hips extended and lower torso under control.',
+            videoTitle: 'Nordic Hamstring Curls for Beginners',
+            videoUrl: 'https://www.youtube.com/watch?v=3-4pKUhkzoQ'
+          },
+          {
+            name: 'Standing Heavy Calf Raise',
+            setsReps: '3 × 8–10 reps (90s rest)',
+            tempo: 'Full stretch, 3s lower',
+            cues: 'Straight knee on step to target gastrocnemius and Achilles tendon.',
+            videoTitle: 'Standing Calf Raise Tutorial',
+            videoUrl: 'https://www.youtube.com/watch?v=yQZDGjL-xT4'
+          },
+          {
+            name: 'Seated Soleus Calf Raise',
+            setsReps: '3 × 12–15 reps (60s rest)',
+            tempo: '2s up, 2s pause, 3s lower',
+            cues: 'Knees bent at 90° to load deep soleus and lower Achilles tendon.',
+            videoTitle: 'Seated Soleus Calf Raise',
+            videoUrl: 'https://www.youtube.com/watch?v=iaxCtsXxWqw'
+          },
+          {
+            name: 'Copenhagen Adductor Plank',
+            setsReps: '3 × 20–30 sec / side (45s rest)',
+            tempo: 'Isometric hold',
+            cues: 'Top leg on bench, bottom leg clear; stack hips to build adductor/pelvic stability.',
+            videoTitle: 'Copenhagen Plank',
+            videoUrl: 'https://www.youtube.com/watch?v=IXjQrC45D7s'
+          }
+        ]
+      },
+      sessionB: {
+        title: 'Session B: Upper Body & Functional Core',
+        duration: '35–45 min',
+        when: 'Friday (posture & arm-drive endurance without taxing lower-body tendons)',
+        exercises: [
+          {
+            name: 'Dumbbell Bent-Over Row (or Chest-Supported Row)',
+            setsReps: '3 × 10–12 reps',
+            tempo: '2s controlled lower',
+            cues: 'Neutral spine; pull elbows toward hips to reinforce upper-back posture.',
+            videoTitle: 'Dumbbell Upper Body Workout (Rows & Presses)',
+            videoUrl: 'https://www.youtube.com/watch?v=aWadQMEngCA'
+          },
+          {
+            name: 'Push-Ups (or Dumbbell Bench Press)',
+            setsReps: '3 × 10–15 reps',
+            tempo: 'Controlled full range',
+            cues: 'Rigid plank line; elbows ~45° from ribs.',
+            videoTitle: '5 Push-Up Variations',
+            videoUrl: 'https://www.youtube.com/watch?v=hhq6_LCKT2w'
+          },
+          {
+            name: 'Seated Dumbbell Overhead Press',
+            setsReps: '3 × 8–10 reps',
+            tempo: 'Smooth press & lower',
+            cues: 'Keep ribs tucked down with no lower-back arch.',
+            videoTitle: 'Dumbbell Upper Body Workout (Shoulder Press)',
+            videoUrl: 'https://www.youtube.com/watch?v=aWadQMEngCA'
+          },
+          {
+            name: 'Side Plank with Hip Abduction',
+            setsReps: '3 × 10–12 reps / side',
+            tempo: 'Controlled lift',
+            cues: 'Hold side plank while lifting top leg slightly back and up for hip stability.',
+            videoTitle: 'Side Plank + Hip Abduction',
+            videoUrl: 'https://www.youtube.com/watch?v=Vm5-dN5dfkE'
+          },
+          {
+            name: 'McGill Curl-Up & Side Plank Circuit',
+            setsReps: '2 × 30s holds / side',
+            tempo: 'Braced isometric',
+            cues: 'Spine-sparing trunk endurance to hold tall posture in late miles.',
+            videoTitle: 'The 3 Best Core Exercises (McGill Big 3)',
+            videoUrl: 'https://www.youtube.com/watch?v=2_e4I-brfqs'
+          }
+        ]
+      },
+      sundayWarmup: {
+        title: 'Optional Pre-Long Run Tendon Warm-Up',
+        duration: '5 min',
+        when: 'Sunday morning if Achilles/knees feel stiff on waking',
+        exercises: [
+          {
+            name: 'Single-Leg Isometric Calf Hold',
+            setsReps: '4 × 30–45 sec / side',
+            tempo: 'Mid-range isometric hold',
+            cues: 'Rise onto ball of foot with straight knee and hold steady to calm tendon stiffness.',
+            videoTitle: 'Achilles Tendinopathy — Isometric Holds',
+            videoUrl: 'https://www.youtube.com/watch?v=isVPZTr5iXk'
+          },
+          {
+            name: 'Low-Amplitude Ankle Pogo Hops (Weeks 7–22)',
+            setsReps: '2 × 15–20 contacts',
+            tempo: 'Quick, stiff-ankle bounces',
+            cues: '2–3 cm off ground to prime elastic tendon recoil before long runs.',
+            videoTitle: 'Low Amplitude Pogos',
+            videoUrl: 'https://www.youtube.com/watch?v=6B7yTybgu9Y'
+          }
+        ]
+      }
+    };
+
+    // Complete 25-Week Program Data (Dec 7, 2026 – May 29, 2027)
+    const WEEKS_DATA = [
+      { week: 1, datesLabel: 'Dec 7 – 13, 2026', startISO: '2026-12-07', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Intro', isDeload: false, volumeKm: 22, tuKm: 5, thKm: 5, wedWorkout: '6 km easy Z2 + 4 × 20s relaxed strides', sunWorkout: '6 km easy aerobic (Zone 2)', strengthFocus: 'HSR Squats, Calf Raises — clean 3s eccentric tempo (~70% 1RM)' },
+      { week: 2, datesLabel: 'Dec 14 – 20, 2026', startISO: '2026-12-14', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Tendon', isDeload: false, volumeKm: 25, tuKm: 6, thKm: 5, wedWorkout: '6 km easy Z2 + 5 × 20s relaxed strides', sunWorkout: '8 km easy aerobic (Zone 2)', strengthFocus: 'Heavy Soleus, Spanish Squats — build isometric holds to 35–45s' },
+      { week: 3, datesLabel: 'Dec 21 – 27, 2026', startISO: '2026-12-21', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Build', isDeload: false, volumeKm: 28, tuKm: 6, thKm: 6, wedWorkout: '7 km easy Z2 + 6 × 20s strides', sunWorkout: '9 km continuous Zone 2 aerobic run', strengthFocus: 'Heavy Calf Raises, Copenhagen Planks — 3s eccentric control' },
+      { week: 4, datesLabel: 'Dec 28, 2026 – Jan 3, 2027', startISO: '2026-12-28', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Deload #1', isDeload: true, volumeKm: 20, tuKm: 4, thKm: 5, wedWorkout: '5 km easy Z1/Z2 recovery run (no strides)', sunWorkout: '6 km easy recovery run (Zone 1–2)', strengthFocus: 'Deload #1: cut volume ~40–50%, isometrics & tissue reset' },
+      { week: 5, datesLabel: 'Jan 4 – 10, 2027', startISO: '2027-01-04', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Volume', isDeload: false, volumeKm: 31, tuKm: 7, thKm: 6, wedWorkout: '7 km incl. 6 × 1 min moderate pickups (Zone 3)', sunWorkout: '11 km continuous Zone 2 aerobic run', strengthFocus: 'Rathleff Heel Raises, Heavy RDLs — progress toward 75% 1RM' },
+      { week: 6, datesLabel: 'Jan 11 – 17, 2027', startISO: '2027-01-11', phaseNum: 1, phaseName: 'Phase 1: Tissue Conditioning & Aerobic Re-Introduction', focus: 'Peak Phase 1', isDeload: false, volumeKm: 34, tuKm: 7, thKm: 7, wedWorkout: '8 km incl. 8 × 1 min moderate pickups (Zone 3)', sunWorkout: '12 km continuous Zone 2 aerobic run', strengthFocus: 'Heavy eccentric calves & squats — consolidate Phase 1 durability' },
+      { week: 7, datesLabel: 'Jan 18 – 24, 2027', startISO: '2027-01-18', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Steady', isDeload: false, volumeKm: 36, tuKm: 7, thKm: 7, wedWorkout: '8 km incl. 3 × 5 min @ Zone 3 Steady (5:45–6:00/km)', sunWorkout: '14 km aerobic (finish last 2 km @ ~5:50/km)', strengthFocus: 'Progress primary lower-body lifts to ~80% 1RM; unlock pogo hops' },
+      { week: 8, datesLabel: 'Jan 25 – 31, 2027', startISO: '2027-01-25', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Deload #2', isDeload: true, volumeKm: 26, tuKm: 5, thKm: 5, wedWorkout: '6 km easy Z2 + 4 × 20s strides', sunWorkout: '10 km smooth Zone 2 run (+ begin gut-training gel practice if >75m)', strengthFocus: 'Deload #2: lighter weights, mobility & tendon recovery' },
+      { week: 9, datesLabel: 'Feb 1 – 7, 2027', startISO: '2027-02-01', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Cruise', isDeload: false, volumeKm: 39, tuKm: 8, thKm: 8, wedWorkout: '9 km incl. 4 × 6 min @ Threshold (5:08–5:18/km)', sunWorkout: '14 km continuous Zone 2 (+ practice 45–60g/hr carb fueling)', strengthFocus: 'Heavy Soleus & Patellar isometric holds (~80% 1RM)' },
+      { week: 10, datesLabel: 'Feb 8 – 14, 2027', startISO: '2027-02-08', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Cruise', isDeload: false, volumeKm: 42, tuKm: 8, thKm: 9, wedWorkout: '9 km incl. 3 × 8 min @ Threshold (5:08–5:18/km)', sunWorkout: '16 km continuous Zone 2 (+ gut-training gel & fluid rehearsal)', strengthFocus: 'Elevated Step-Downs & Deficit Single-Leg RDLs' },
+      { week: 11, datesLabel: 'Feb 15 – 21, 2027', startISO: '2027-02-15', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Build', isDeload: false, volumeKm: 44, tuKm: 9, thKm: 9, wedWorkout: '10 km incl. 3 × 10 min @ Threshold (5:08–5:18/km)', sunWorkout: '16 km (finish last 3 km @ Zone 3 Steady + gel rehearsal)', strengthFocus: 'Spanish Squats & Heavy Calf Raises' },
+      { week: 12, datesLabel: 'Feb 22 – 28, 2027', startISO: '2027-02-22', phaseNum: 2, phaseName: 'Phase 2: Aerobic Base Expansion & Threshold Foundation', focus: 'Deload #3', isDeload: true, volumeKm: 31, tuKm: 6, thKm: 6, wedWorkout: '7 km easy Z2 + 4 × 20s strides', sunWorkout: '12 km easy aerobic run', strengthFocus: 'Deload #3: full-body deload & soft tissue reset' },
+      { week: 13, datesLabel: 'Mar 1 – 7, 2027', startISO: '2027-03-01', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'HMP Intro', isDeload: false, volumeKm: 44, tuKm: 9, thKm: 9, wedWorkout: '10 km incl. 4 × 2 km @ HMP (5:25–5:30/km, target 5:27/km)', sunWorkout: '16 km (incl. 3 km @ HMP + gel/sodium fueling rehearsal)', strengthFocus: 'Maintain ~80% 1RM load with crisp 5–6 rep sets' },
+      { week: 14, datesLabel: 'Mar 8 – 14, 2027', startISO: '2027-03-08', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'Tempo', isDeload: false, volumeKm: 47, tuKm: 9, thKm: 10, wedWorkout: '10 km incl. 5 km continuous Tempo (~5:30–5:40/km)', sunWorkout: '18 km steady endurance (+ full gel every ~30 min)', strengthFocus: 'Heavy Single-Leg RDL & Rathleff Protocol' },
+      { week: 15, datesLabel: 'Mar 15 – 21, 2027', startISO: '2027-03-15', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'HMP Repeats', isDeload: false, volumeKm: 50, tuKm: 10, thKm: 10, wedWorkout: '11 km incl. 3 × 3 km @ HMP (target 5:27/km)', sunWorkout: '19 km (incl. 5 km @ HMP + gel/fluid rehearsal)', strengthFocus: 'Soleus & Copenhagen Adductor stability' },
+      { week: 16, datesLabel: 'Mar 22 – 28, 2027', startISO: '2027-03-22', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'Deload #4', isDeload: true, volumeKm: 35, tuKm: 7, thKm: 7, wedWorkout: '8 km incl. 4 × 1 km @ HMP (5:27/km)', sunWorkout: '13 km easy continuous aerobic run', strengthFocus: 'Deload #4: tissue recovery & mobility focus' },
+      { week: 17, datesLabel: 'Mar 29 – Apr 4, 2027', startISO: '2027-03-29', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'Threshold Vol', isDeload: false, volumeKm: 51, tuKm: 10, thKm: 10, wedWorkout: '11 km incl. 6 × 1 km @ ~5:15/km Threshold', sunWorkout: '20 km steady endurance (+ full gut-training fueling)', strengthFocus: 'Heavy HSR Squat & Heavy Standing Calf Raise' },
+      { week: 18, datesLabel: 'Apr 5 – 11, 2027', startISO: '2027-04-05', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'Phase 3 Peak', isDeload: false, volumeKm: 54, tuKm: 10, thKm: 11, wedWorkout: '12 km incl. 6 km continuous Tempo', sunWorkout: '21 km half-marathon distance (incl. 6 km @ HMP + gels)', strengthFocus: 'Nordic Hamstring Curls & Elevated Step-Downs' },
+      { week: 19, datesLabel: 'Apr 12 – 18, 2027', startISO: '2027-04-12', phaseNum: 3, phaseName: 'Phase 3: Half-Marathon Race-Specificity & Durability', focus: 'Deload #5', isDeload: true, volumeKm: 38, tuKm: 8, thKm: 7, wedWorkout: '8 km incl. 4 × 800m @ ~5:10/km', sunWorkout: '15 km easy aerobic run', strengthFocus: 'Deload #5: deload weights & joint mobility' },
+      { week: 20, datesLabel: 'Apr 19 – 25, 2027', startISO: '2027-04-19', phaseNum: 4, phaseName: 'Phase 4: Peak Sharpening & Race-Pace Lock-In', focus: 'Peak HMP', isDeload: false, volumeKm: 55, tuKm: 10, thKm: 11, wedWorkout: '12 km incl. 4 × 2.5 km @ HMP (target 5:27/km)', sunWorkout: '22 km peak long run (incl. 8 km @ HMP + race fueling)', strengthFocus: 'Maintain ~80% 1RM strength with controlled reps' },
+      { week: 21, datesLabel: 'Apr 26 – May 2, 2027', startISO: '2027-04-26', phaseNum: 4, phaseName: 'Phase 4: Peak Sharpening & Race-Pace Lock-In', focus: 'Rehearsal', isDeload: false, volumeKm: 52, tuKm: 10, thKm: 10, wedWorkout: '11 km incl. 8 km total @ HMP (5:27/km)', sunWorkout: '21 km rehearsal (incl. 10 km @ HMP + full race gel plan)', strengthFocus: 'Final heavy lower-body strength week' },
+      { week: 22, datesLabel: 'May 3 – 9, 2027', startISO: '2027-05-03', phaseNum: 4, phaseName: 'Phase 4: Peak Sharpening & Race-Pace Lock-In', focus: 'Sharpen', isDeload: false, volumeKm: 44, tuKm: 8, thKm: 8, wedWorkout: '10 km incl. 3 × 2 km @ 5:15–5:20/km crisp pace', sunWorkout: '18 km continuous aerobic run (relaxed finish)', strengthFocus: 'Transition to maintenance lifting' },
+      { week: 23, datesLabel: 'May 10 – 16, 2027', startISO: '2027-05-10', phaseNum: 5, phaseName: 'Phase 5: Taper & Race Execution', focus: 'Taper 1', isDeload: false, volumeKm: 34, tuKm: 7, thKm: 6, wedWorkout: '8 km incl. 4 × 1.5 km @ HMP (5:27/km)', sunWorkout: '13 km (incl. 3 km @ HMP)', strengthFocus: 'Bodyweight & isometric holds only' },
+      { week: 24, datesLabel: 'May 17 – 23, 2027', startISO: '2027-05-17', phaseNum: 5, phaseName: 'Phase 5: Taper & Race Execution', focus: 'Taper 2', isDeload: false, volumeKm: 24, tuKm: 5, thKm: 5, wedWorkout: '6 km incl. 3 × 1 km @ HMP (5:27/km)', sunWorkout: '8 km easy shakeout run', strengthFocus: 'Light isometrics & mobility only (no heavy lifting)' },
+      { week: 25, datesLabel: 'May 24 – 29, 2027', startISO: '2027-05-24', phaseNum: 5, phaseName: 'Phase 5: Taper & Race Execution', focus: 'Race Week', isDeload: false, volumeKm: 14, tuKm: 4, thKm: 0, wedWorkout: '5 km shakeout: 2 km Z2 + 3 × 500m @ 5:27/km + 1.5 km Z2', sunWorkout: 'Race Day is Saturday, May 29, 2027 (21.1 km Half Marathon)', strengthFocus: 'Prehab mobility & race-day activation only' }
+    ];
+
+    // Date & Calendar Helpers
+    function parseISO(isoStr) {
+      const [y, m, d] = isoStr.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d));
+    }
+
+    function toISO(dateObj) {
+      const y = dateObj.getUTCFullYear();
+      const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function addDaysISO(isoStr, days) {
+      const dt = parseISO(isoStr);
+      dt.setUTCDate(dt.getUTCDate() + days);
+      return toISO(dt);
+    }
+
+    function diffDaysISO(isoA, isoB) {
+      const a = parseISO(isoA);
+      const b = parseISO(isoB);
+      return Math.round((a - b) / (1000 * 60 * 60 * 24));
+    }
+
+    function formatReadableDate(isoStr) {
+      const dt = parseISO(isoStr);
+      return dt.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC'
+      });
+    }
+
+    function getContextForDate(isoStr) {
+      const offset = diffDaysISO(isoStr, PLAN_START_ISO);
+      const maxDayOffset = 25 * 7 - 1;
+      const clampedOffset = Math.max(0, Math.min(offset, maxDayOffset));
+      const weekIndex = Math.floor(clampedOffset / 7);
+      const dayIndex = clampedOffset % 7;
+      const weekData = WEEKS_DATA[weekIndex];
+      const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      return {
+        iso: addDaysISO(PLAN_START_ISO, clampedOffset),
+        weekData,
+        dayIndex,
+        dayName: dayNames[dayIndex],
+        daysToRace: diffDaysISO(RACE_DAY_ISO, isoStr)
+      };
+    }
+
+    function buildDailyTasks(isoStr) {
+      const ctx = getContextForDate(isoStr);
+      const { weekData, dayIndex, dayName } = ctx;
+      const tasks = [];
+
+      if (dayIndex === 2 || (dayIndex === 6 && weekData.week < 25)) {
+        tasks.push({
+          id: `${isoStr}-collagen`,
+          category: 'Fueling & Tendons',
+          badge: 'Tendon Timing',
+          badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+          title: 'Pre-Load Collagen + Vitamin C (45–60 min prior)',
+          detail: dayIndex === 2
+            ? 'Take 15g hydrolyzed collagen peptides + 50mg Vitamin C (e.g., 150ml OJ) 45–60 min before Wednesday Session A & quality run.'
+            : 'Take 15g hydrolyzed collagen peptides + 50mg Vitamin C 45–60 min before your Sunday Long Run.',
+          meta: 'Glycine & proline support'
+        });
+      }
+
+      if (dayIndex === 6 && weekData.week < 25) {
+        const hasPogos = weekData.week >= 7 && weekData.week <= 22;
+        tasks.push({
+          id: `${isoStr}-sun-warmup`,
+          category: 'Non-Running Prehab',
+          badge: 'Optional • 5 min',
+          badgeColor: 'bg-teal-500/15 text-teal-300 border-teal-500/35',
+          title: 'Pre-Long Run Tendon Analgesic Warm-Up (If Stiff)',
+          detail: hasPogos
+            ? '1) Single-Leg Isometric Calf Hold (4 × 30–45s/side) → 2) Low-Amplitude Ankle Pogo Hops (2 × 15–20 contacts, 2–3cm bounce).'
+            : 'Single-Leg Isometric Calf Hold (4 × 30–45s/side) mid-range plantarflexion to calm morning tendon stiffness.',
+          meta: 'Green/Amber check'
+        });
+      }
+
+      if (isoStr === RACE_DAY_ISO) {
+        tasks.push({
+          id: `${isoStr}-race-day`,
+          category: 'Race Execution',
+          badge: 'RACE DAY • 21.1 KM',
+          badgeColor: 'bg-sky-500 text-slate-950 border-sky-400',
+          title: 'Sub-1:55:00 Half Marathon Execution (Continuous Run)',
+          detail: 'Target 5:27/km (8:46/mi) overall. Km 1–5 @ 5:30–5:32/km → Km 5–15 @ 5:26–5:28/km → Km 15–21.1 @ 5:20–5:25/km. Zero planned walks; cadence 170–180 spm. Gels at ~5 km, ~10.5 km, ~15.5 km with water.',
+          meta: 'Goal: < 1:55:00'
+        });
+      } else if (isoStr === '2027-05-28') {
+        tasks.push({
+          id: `${isoStr}-friday-shakeout`,
+          category: 'Running Workout',
+          badge: 'Taper Shakeout • 3 km',
+          badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+          title: 'Pre-Race Shakeout Run (3 km Easy + 2 × 20s Strides)',
+          detail: 'Run 3 km very easy (Zone 1–2) and finish with 2 × 20s smooth strides at race effort. Lay out bib, shoes, and gels for tomorrow.',
+          meta: 'Cadence 170–180 spm'
+        });
+      } else if (dayIndex === 0) {
+        const isRaceWeek = weekData.week === 25;
+        tasks.push({
+          id: `${isoStr}-mon-run`,
+          category: 'Running Workout',
+          badge: isRaceWeek ? 'Race Week Rest' : 'Easy / Cross-Train',
+          badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+          title: isRaceWeek
+            ? 'Race Week Monday Rest & Tissue Mobility'
+            : 'Easy Recovery Run (Zone 1–2) or 30–40 min Low-Impact Cross-Training',
+          detail: isRaceWeek
+            ? 'Complete rest from running. Focus on 10 min light foot/calf mobility and hydration.'
+            : 'Winter weekday treadmill option: 1.0% incline, Zone 1–2 (6:05–7:00/km), RPE 2–4, cadence 170–180 spm—or spin/swim for low-impact recovery.',
+          meta: isRaceWeek ? '0 km run' : 'Treadmill 1.0% incline'
+        });
+        if (!isRaceWeek) {
+          tasks.push({
+            id: `${isoStr}-mon-prehab`,
+            category: 'Non-Running Prehab',
+            badge: '10–12 min • 4 Exercises',
+            badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+            title: 'Foot, Ankle & Shin Prehab Routine',
+            detail: '1) Short-Foot Arch Domed Holds (3×30s/leg) → 2) Rathleff Heel Raises (3×10–12, 3s/2s/3s) → 3) Tibialis Wall Raises (3×15–20) → 4) Banded Ankle Eversion/Inversion (2×12).',
+            meta: 'See Prehab tab for videos'
+          });
+        }
+      } else if (dayIndex === 1) {
+        tasks.push({
+          id: `${isoStr}-tue-run`,
+          category: 'Running Workout',
+          badge: `Zone 2 • ${weekData.tuKm} km`,
+          badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+          title: `Easy Aerobic Run (${weekData.tuKm} km @ Zone 2)`,
+          detail: `Run ${weekData.tuKm} km at comfortable Zone 2 aerobic pace (6:05–6:30/km, RPE 3–4). Winter weekday treadmill: 1.0% incline, cadence 170–180 spm, higher carbs today ahead of Wednesday.`,
+          meta: `${weekData.tuKm} km • 1.0% incline`
+        });
+        tasks.push({
+          id: `${isoStr}-tue-mob`,
+          category: 'Non-Running Mobility',
+          badge: '12–15 min • 4 Exercises',
+          badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+          title: 'Hip/Ankle Mobility & Core Stability',
+          detail: '1) 90/90 Hip Transitions (2×6/side) → 2) Ankle Dorsiflexion Knee-to-Wall (2×30–45s/side) → 3) Dead Bug (3×8/side) → 4) Bird Dog (3×8/side, 3s hold).',
+          meta: 'Post-run mobility & trunk'
+        });
+      } else if (dayIndex === 2) {
+        tasks.push({
+          id: `${isoStr}-wed-run`,
+          category: 'Running Workout',
+          badge: weekData.isDeload ? 'Deload Quality' : 'Quality Session #1',
+          badgeColor: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
+          title: weekData.wedWorkout,
+          detail: 'Warm up smoothly in Zone 2 before quality segments. Winter weekday treadmill: 1.0% incline, calibrate by RPE/pace zone, avoid sudden belt speed jumps during strides/reps. Target 170–180 spm.',
+          meta: 'Hard Day • 1.0% incline'
+        });
+        if (weekData.week <= 23) {
+          tasks.push({
+            id: `${isoStr}-wed-strength-a`,
+            category: 'Strength & Tendons',
+            badge: weekData.isDeload ? 'Deload Session A' : 'Session A • Lower & Tendons',
+            badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+            title: `Session A: Heavy Lower-Body & Tendon Strength (${weekData.focus})`,
+            detail: `${weekData.strengthFocus}. Execute in order: Spanish Squat Hold, HSR Squat (3s lower), Deficit Single-Leg RDL, Elevated Step-Downs, Nordic Hamstring Curls, Standing Calf Raise, Seated Soleus Raise, Copenhagen Plank.`,
+            meta: 'Hard Days Hard pairing'
+          });
+        }
+      } else if (dayIndex === 3) {
+        if (weekData.week === 25) {
+          tasks.push({
+            id: `${isoStr}-thu-raceweek`,
+            category: 'Race Taper',
+            badge: 'Rest + Carb Load Start',
+            badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+            title: 'Full Rest Day & Begin 48-Hour Carb-Load (May 27–28)',
+            detail: 'Zero running today. Begin 7.0–8.0 g/kg/day high-carb, lower-fiber, lower-fat intake and hydrate with electrolytes.',
+            meta: '48h Carb-Load Day 1'
+          });
+        } else {
+          tasks.push({
+            id: `${isoStr}-thu-run`,
+            category: 'Running Workout',
+            badge: `Zone 2 • ${weekData.thKm} km`,
+            badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+            title: `Easy Aerobic Run (${weekData.thKm} km @ Zone 2 + Strides)`,
+            detail: `Run ${weekData.thKm} km easy Zone 2 (6:05–6:30/km) on treadmill at 1.0% incline, finishing with relaxed 20s strides (4:15–4:35/km effort) outside deload weeks. Keep cadence 170–180 spm.`,
+            meta: `${weekData.thKm} km • 1.0% incline`
+          });
+          tasks.push({
+            id: `${isoStr}-thu-prehab`,
+            category: 'Non-Running Prehab',
+            badge: '10–12 min • 4 Exercises',
+            badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+            title: 'Foot, Ankle & Shin Prehab Routine',
+            detail: '1) Short-Foot Arch Domed Holds (3×30s/leg) → 2) Rathleff Heel Raises (3×10–12, 3s/2s/3s) → 3) Tibialis Wall Raises (3×15–20) → 4) Banded Ankle Eversion/Inversion (2×12).',
+            meta: 'Tendon & arch durability'
+          });
+        }
+      } else if (dayIndex === 4) {
+        if (weekData.week === 25) {
+          tasks.push({
+            id: `${isoStr}-fri-raceweek`,
+            category: 'Running Workout',
+            badge: '3 km Shakeout',
+            badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+            title: 'Pre-Race Shakeout (3 km Very Easy + 2 × 20s Strides)',
+            detail: 'Keep effort super light. Finish 48-hour carb-load (7.0–8.0 g/kg carbs, low fiber/fat), hydrate steadily, and prep race bib, shoes, and gels.',
+            meta: '48h Carb-Load Day 2'
+          });
+        } else {
+          tasks.push({
+            id: `${isoStr}-fri-strength-b`,
+            category: 'Strength & Core',
+            badge: 'Session B • 35–45 min',
+            badgeColor: 'bg-slate-500/20 text-slate-200 border-slate-500/40',
+            title: 'Session B: Upper Body & Functional Core (+ Optional Easy Spin)',
+            detail: 'Dumbbell Rows (3×10–12), Push-Ups/Bench (3×10–15), Seated Overhead Press (3×8–10), Side Plank + Hip Abduction (3×10–12/side), McGill Curl-Up & Side Plank Circuit. Optional 25–30 min easy spin.',
+            meta: 'Posture & arm drive'
+          });
+        }
+      } else if (dayIndex === 5) {
+        tasks.push({
+          id: `${isoStr}-sat-rest`,
+          category: 'Recovery',
+          badge: 'Complete Rest Day',
+          badgeColor: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+          title: 'Complete Rest Day — Nervous System & Tendon Recovery',
+          detail: 'No running or heavy lifting. Let passive tissues recover and boost carbohydrate intake (6.0–7.0 g/kg) to top off glycogen ahead of Sunday’s Long Run.',
+          meta: 'Pre-Long Run Carb Focus'
+        });
+      } else if (dayIndex === 6) {
+        const needsGutTraining = weekData.week >= 8 && weekData.week <= 22 && weekData.volumeKm >= 13;
+        tasks.push({
+          id: `${isoStr}-sun-long`,
+          category: 'Running Workout',
+          badge: 'Long Run',
+          badgeColor: 'bg-indigo-500 text-white border-indigo-400',
+          title: weekData.sunWorkout,
+          detail: needsGutTraining
+            ? 'Continuous running (no planned walk breaks). Practice gut training: 45–60g carbs/hr (1 gel ~22–25g every 28–32 min with 100–150ml water) + 400–600mg sodium/hr.'
+            : 'Continuous running (no planned walk breaks). Maintain smooth aerobic rhythm and cadence of 170–180 spm.',
+          meta: needsGutTraining ? 'Gut-training gel protocol' : 'Continuous aerobic'
+        });
+      }
+
+      const isHighCarbDay = dayIndex === 1 || dayIndex === 5;
+      const isCarbLoadDay = isoStr === '2027-05-27' || isoStr === '2027-05-28';
+      let carbGuidance = '4.0–5.0 g/kg carbs';
+      if (isCarbLoadDay) {
+        carbGuidance = '7.0–8.0 g/kg CARB-LOAD (low fiber & low fat)';
+      } else if (isHighCarbDay) {
+        carbGuidance = '6.0–7.0 g/kg HIGH-CARB day (glycogen top-off)';
+      }
+
+      tasks.push({
+        id: `${isoStr}-fueling`,
+        category: 'Daily Fueling',
+        badge: isCarbLoadDay ? 'Carb Load' : isHighCarbDay ? 'High Carb' : 'Daily Macros',
+        badgeColor: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        title: `Nutrition & Hydration (${carbGuidance} • 1.6–2.0 g/kg Protein)`,
+        detail: 'Distribute protein evenly across ~4 meals (25–40g each), include healthy fats (1.0–1.2 g/kg), stay hydrated with electrolytes, and take winter Vitamin D3 (2,000–4,000 IU) & evening magnesium.',
+        meta: 'Daily macro target'
+      });
+
+      return { tasks, dayName };
+    }
+
+    // Application State (hydrated per user UID from Firestore)
+    const state = {
+      theme: localStorage.getItem('hm_sub155_theme_v2') || 'dark',
+      activeTab: 'today',
+      selectedDate: DEFAULT_TODAY_ISO,
+      user: null,
+      loadingUserData: false,
+      syncStatus: 'Ready',
+      authMode: 'login', // 'login' | 'signup'
+      authError: '',
+      authSubmitting: false,
+      profile: {
+        username: '',
+        completedTasks: {},
+        loggedKmByWeek: {},
+        painStatus: 'green',
+        weightKg: 70
+      },
+      scheduleQuery: '',
+      scheduleFilter: 'all'
+    };
+
+    let saveDebounceTimer = null;
+
+    function applyThemeClass() {
+      const htmlEl = document.documentElement;
+      if (state.theme === 'dark') {
+        htmlEl.classList.add('dark');
+      } else {
+        htmlEl.classList.remove('dark');
+      }
+      localStorage.setItem('hm_sub155_theme_v2', state.theme);
+    }
+
+    window.toggleTheme = function () {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyThemeClass();
+      render();
+    };
+
+    window.setActiveTab = function (tab) {
+      state.activeTab = tab;
+      render();
+    };
+
+    window.setSelectedDate = function (iso) {
+      const clampedOffset = Math.max(0, Math.min(diffDaysISO(iso, PLAN_START_ISO), 25 * 7 - 1));
+      state.selectedDate = addDaysISO(PLAN_START_ISO, clampedOffset);
+      render();
+    };
+
+    window.setScheduleQuery = function (q) {
+      state.scheduleQuery = q || '';
+      render();
+    };
+
+    window.setScheduleFilter = function (f) {
+      state.scheduleFilter = f || 'all';
+      render();
+    };
+
+    function formatFriendlyAuthError(code) {
+      switch (code) {
+        case 'auth/invalid-email':
+          return 'Please enter a valid email address.';
+        case 'auth/email-already-in-use':
+          return 'An account with this email already exists. Try logging in instead.';
+        case 'auth/weak-password':
+          return 'Password must be at least 6 characters long.';
+        case 'auth/invalid-credential':
+        case 'auth/user-not-found':
+        case 'auth/wrong-password':
+          return 'Incorrect email or password.';
+        case 'auth/too-many-requests':
+          return 'Too many attempts. Please wait a moment and try again.';
+        default:
+          return 'Unable to complete authentication. Please check your connection and Firebase settings.';
+      }
+    }
+
+    async function loadUserProfile(uid) {
+      if (!db || !uid) return;
+      state.loadingUserData = true;
+      state.syncStatus = 'Loading cloud log...';
+      render();
+
+      try {
+        const userDocRef = doc(db, 'users', uid);
+        const snap = await getDoc(userDocRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          state.profile = {
+            username: data.username || '',
+            completedTasks: data.completedTasks || {},
+            loggedKmByWeek: data.loggedKmByWeek || {},
+            painStatus: data.painStatus || 'green',
+            weightKg: Number(data.weightKg) || 70
+          };
+        } else {
+          const initialDoc = {
+            username: state.profile.username || '',
+            completedTasks: {},
+            loggedKmByWeek: {},
+            painStatus: 'green',
+            weightKg: 70,
+            createdAt: new Date().toISOString()
+          };
+          await setDoc(userDocRef, initialDoc, { merge: true });
+          state.profile = { ...initialDoc };
+        }
+        state.syncStatus = 'Synced to cloud';
+      } catch (err) {
+        console.error('Error loading user profile:', err);
+        state.syncStatus = 'Sync error';
+      } finally {
+        state.loadingUserData = false;
+        render();
+      }
+    }
+
+    function scheduleCloudSave() {
+      if (!db || !state.user) return;
+      state.syncStatus = 'Saving...';
+      render();
+
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(async () => {
+        try {
+          const userDocRef = doc(db, 'users', state.user.uid);
+          await setDoc(
+            userDocRef,
+            {
+              username: state.profile.username || '',
+              completedTasks: state.profile.completedTasks,
+              loggedKmByWeek: state.profile.loggedKmByWeek,
+              painStatus: state.profile.painStatus,
+              weightKg: Number(state.profile.weightKg) || 70,
+              updatedAt: new Date().toISOString()
+            },
+            { merge: true }
+          );
+          state.syncStatus = 'Synced to cloud';
+        } catch (err) {
+          console.error('Failed saving progress to Firestore:', err);
+          state.syncStatus = 'Save failed';
+        }
+        render();
+      }, 350);
+    }
+
+    window.toggleTask = function (taskId) {
+      if (!state.user) return;
+      state.profile.completedTasks[taskId] = !state.profile.completedTasks[taskId];
+      render();
+      scheduleCloudSave();
+    };
+
+    window.setPainStatus = function (status) {
+      if (!state.user) return;
+      state.profile.painStatus = status;
+      render();
+      scheduleCloudSave();
+    };
+
+    window.setWeightKg = function (val) {
+      if (!state.user) return;
+      const num = Math.max(40, Math.min(150, Number(val) || 70));
+      state.profile.weightKg = num;
+      render();
+      scheduleCloudSave();
+    };
+
+    window.updateLoggedKm = function (weekNum, rawVal) {
+      if (!state.user) return;
+      const key = `week-${weekNum}`;
+      if (rawVal === '' || rawVal === null || rawVal === undefined) {
+        delete state.profile.loggedKmByWeek[key];
+      } else {
+        const clamped = Math.max(0, Math.min(120, Number(rawVal) || 0));
+        state.profile.loggedKmByWeek[key] = Number(clamped.toFixed(1));
+      }
+      render();
+      scheduleCloudSave();
+    };
+
+    // Compute completed/logged km for a week (uses explicit loggedKmByWeek if set, else derived from checked run tasks)
+    function getWeeklyKmDisplay(weekData) {
+      const explicit = state.profile.loggedKmByWeek[`week-${weekData.week}`];
+      if (typeof explicit === 'number' && !Number.isNaN(explicit)) {
+        return { km: explicit, isManual: true };
+      }
+
+      const weekDates = Array.from({ length: 7 }, (_, i) => addDaysISO(weekData.startISO, i));
+      if (weekData.week === 25) {
+        let km = 0;
+        if (state.profile.completedTasks[`${weekDates[1]}-tue-run`]) km += 4;
+        if (state.profile.completedTasks[`${weekDates[2]}-wed-run`]) km += 5;
+        if (state.profile.completedTasks[`${weekDates[4]}-fri-raceweek`]) km += 3;
+        if (state.profile.completedTasks[`${weekDates[5]}-friday-shakeout`]) km += 3;
+        if (state.profile.completedTasks[`${RACE_DAY_ISO}-race-day`]) km += 21.1;
+        return { km: Number(km.toFixed(1)), isManual: false };
+      }
+
+      const tueDone = !!state.profile.completedTasks[`${weekDates[1]}-tue-run`];
+      const wedDone = !!state.profile.completedTasks[`${weekDates[2]}-wed-run`];
+      const thuDone = !!state.profile.completedTasks[`${weekDates[3]}-thu-run`];
+      const sunDone = !!state.profile.completedTasks[`${weekDates[6]}-sun-long`];
+
+      const wedMatch = weekData.wedWorkout.match(/^(\d+)\s*km/i);
+      const wedKm = wedMatch ? Number(wedMatch[1]) : 0;
+      const sunMatch = weekData.sunWorkout.match(/^(\d+)\s*km/i);
+      const sunKm = sunMatch ? Number(sunMatch[1]) : 0;
+
+      if (tueDone && wedDone && thuDone && sunDone) {
+        return { km: weekData.volumeKm, isManual: false };
+      }
+
+      let sum = 0;
+      if (tueDone) sum += weekData.tuKm;
+      if (wedDone) sum += wedKm;
+      if (thuDone) sum += weekData.thKm;
+      if (sunDone) sum += sunKm;
+      return { km: Math.min(weekData.volumeKm, Number(sum.toFixed(1))), isManual: false };
+    }
+
+    function renderHeader() {
+      const ctx = getContextForDate(state.selectedDate);
+      const raceCountdownText =
+        ctx.daysToRace > 0
+          ? `${ctx.daysToRace}d to Race`
+          : ctx.daysToRace === 0
+          ? 'RACE DAY!'
+          : 'Race Complete';
+
+      const displayName = state.profile.username
+        ? `@${state.profile.username}`
+        : (state.user ? state.user.email : '');
+
+      return `
+        <header class="bg-white dark:bg-[#121722] border-b border-slate-200 dark:border-[#242E42] sticky top-0 z-30 shadow-sm">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                    SUB-1:55:00
+                  </span>
+                  <span class="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#242E42]">
+                    ${raceCountdownText}
+                  </span>
+                  ${
+                    state.user
+                      ? `<span class="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">${state.syncStatus}</span>`
+                      : ''
+                  }
+                </div>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white mt-1">
+                  Sub-1:55 Half Marathon Coach
+                </h1>
+              </div>
+
+              <div class="flex items-center gap-2 lg:hidden">
+                <button
+                  type="button"
+                  onclick="toggleTheme()"
+                  aria-label="Toggle Dark or Light Mode"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#181F2E] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#242E42] cursor-pointer"
+                >
+                  ${state.theme === 'dark' ? '☀ Light' : '☾ Dark'}
+                </button>
+                ${
+                  state.user
+                    ? `<button type="button" id="logout-btn-mobile" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 cursor-pointer">Log Out</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between lg:justify-end gap-2.5">
+              ${
+                state.user
+                  ? `
+                    <nav class="flex items-center gap-1 bg-slate-100 dark:bg-[#0B0E14] p-1 rounded-xl border border-slate-200 dark:border-[#242E42] overflow-x-auto w-full sm:w-auto" aria-label="Sections">
+                      ${[
+                        { id: 'today', label: 'Daily Hub' },
+                        { id: 'schedule', label: '25-Week & Km' },
+                        { id: 'tendons', label: 'Tendons & Videos' },
+                        { id: 'fueling', label: 'Fueling & Race' }
+                      ]
+                        .map(t => {
+                          const active = state.activeTab === t.id;
+                          return `
+                            <button
+                              type="button"
+                              onclick="setActiveTab('${t.id}')"
+                              class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
+                                active
+                                  ? 'bg-sky-500 text-slate-950 shadow-sm'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-[#181F2E]'
+                              }"
+                            >
+                              ${t.label}
+                            </button>
+                          `;
+                        })
+                        .join('')}
+                    </nav>
+                  `
+                  : `<span class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">Sign in to sync daily check-offs & weekly km</span>`
+              }
+
+              <div class="hidden lg:flex items-center gap-2 shrink-0">
+                ${
+                  state.user
+                    ? `<span class="text-xs font-mono-num text-slate-600 dark:text-slate-300 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-[#181F2E] border border-slate-200 dark:border-[#242E42]">${displayName}</span>`
+                    : ''
+                }
+                <button
+                  type="button"
+                  onclick="toggleTheme()"
+                  aria-label="Toggle Dark or Light Mode"
+                  class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-[#181F2E] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-[#242E42] hover:border-sky-400 transition cursor-pointer"
+                >
+                  ${state.theme === 'dark' ? '☀ Light Mode' : '☾ Dark Mode'}
+                </button>
+                ${
+                  state.user
+                    ? `<button type="button" id="logout-btn-desktop" class="px-3 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/35 hover:bg-rose-500/25 transition cursor-pointer">Log Out</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+        </header>
+      `;
+    }
+
+    function renderAuthScreen() {
+      const isSignUp = state.authMode === 'signup';
+      return `
+        <div class="max-w-md w-full mx-auto my-8 bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-6 sm:p-7 shadow-lg space-y-5">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+              Account & Cloud Progress
+            </span>
+            <h2 class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+              ${isSignUp ? 'Create Your Runner Account' : 'Sign In to Your Plan'}
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+              Your daily workouts, prehab & strength exercises, and weekly kilometers save to your account in Firestore.
+            </p>
+          </div>
+
+          ${
+            !isFirebaseConfigured
+              ? `
+                <div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                  <p class="font-bold">Firebase Config Needed</p>
+                  <p>Replace <code class="font-mono-num">FIREBASE_CONFIG</code> placeholders in the HTML script with your Firebase project credentials and enable Email/Password auth + Firestore.</p>
+                </div>
+              `
+              : ''
+          }
+
+          <form id="auth-form" class="space-y-4">
+            ${
+              isSignUp
+                ? `
+                  <div>
+                    <label for="auth-username" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Runner Username (Optional)
+                    </label>
+                    <input
+                      id="auth-username"
+                      type="text"
+                      maxlength="40"
+                      placeholder="e.g., sub155_runner"
+                      class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-[#0B0E14] text-slate-900 dark:text-white border border-slate-300 dark:border-[#242E42] focus:outline-none focus:border-sky-400"
+                    />
+                  </div>
+                `
+                : ''
+            }
+
+            <div>
+              <label for="auth-email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Email Address
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="you@example.com"
+                class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-[#0B0E14] text-slate-900 dark:text-white border border-slate-300 dark:border-[#242E42] focus:outline-none focus:border-sky-400"
+              />
+            </div>
+
+            <div>
+              <label for="auth-password" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Password
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                required
+                minlength="6"
+                autocomplete="${isSignUp ? 'new-password' : 'current-password'}"
+                placeholder="At least 6 characters"
+                class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-[#0B0E14] text-slate-900 dark:text-white border border-slate-300 dark:border-[#242E42] focus:outline-none focus:border-sky-400"
+              />
+            </div>
+
+            ${
+              state.authError
+                ? `<p role="alert" class="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3.5 py-2.5">${state.authError}</p>`
+                : ''
+            }
+
+            <button
+              type="submit"
+              ${state.authSubmitting || !isFirebaseConfigured ? 'disabled' : ''}
+              class="w-full py-2.5 px-4 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition disabled:opacity-50 cursor-pointer"
+            >
+              ${
+                state.authSubmitting
+                  ? 'Please wait...'
+                  : isSignUp
+                  ? 'Create Account'
+                  : 'Log In'
+              }
+            </button>
+          </form>
+
+          <div class="pt-3 border-t border-slate-200 dark:border-[#242E42] flex items-center justify-between text-xs">
+            <span class="text-slate-500 dark:text-slate-400">
+              ${isSignUp ? 'Already have an account?' : 'New to the plan?'}
+            </span>
+            <button
+              type="button"
+              id="toggle-auth-mode"
+              class="font-bold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+            >
+              ${isSignUp ? 'Log In' : 'Create Account'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPainBanner() {
+      const status = state.profile.painStatus || 'green';
+      const configs = {
+        green: {
+          dot: 'bg-emerald-400',
+          badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+          label: 'GREEN LIGHT (0–2/10)',
+          text: 'Warms up smoothly, normal gait, no morning stiffness spike. Execute runs & heavy tendon strength as planned.'
+        },
+        amber: {
+          dot: 'bg-amber-400',
+          badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40',
+          label: 'AMBER LIGHT (3–4/10)',
+          text: 'Lingering ache or mild morning stiffness. Hold volume steady, swap hard speed/plyos for Zone 2, and use isometric holds.'
+        },
+        red: {
+          dot: 'bg-rose-500',
+          badge: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40',
+          label: 'RED LIGHT (5+/10)',
+          text: 'Pain worsens during run or alters gait. Stop running immediately, use low-impact cross-training, and do pain-free isometrics only.'
+        }
+      };
+      const cur = configs[status] || configs.green;
+
+      return `
+        <div class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-3">
+            <span class="mt-1 sm:mt-0 w-3 h-3 rounded-full ${cur.dot} shrink-0"></span>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-md border ${cur.badge}">${cur.label}</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Traffic-Light Tendon Check</span>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 mt-1">${cur.text}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+            <button type="button" onclick="setPainStatus('green')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${status === 'green' ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-100 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#242E42]'}">Green</button>
+            <button type="button" onclick="setPainStatus('amber')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${status === 'amber' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-100 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#242E42]'}">Amber</button>
+            <button type="button" onclick="setPainStatus('red')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${status === 'red' ? 'bg-rose-500 text-white border-rose-400' : 'bg-slate-100 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-[#242E42]'}">Red</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderExerciseChecklistForDay(dayIndex, weekNum) {
+      let routine = null;
+      if (dayIndex === 0 || dayIndex === 3) {
+        if (weekNum < 25) routine = NON_RUNNING_ROUTINES.footPrehab;
+      } else if (dayIndex === 1) {
+        routine = NON_RUNNING_ROUTINES.mobilityCore;
+      } else if (dayIndex === 2) {
+        if (weekNum <= 23) routine = NON_RUNNING_ROUTINES.sessionA;
+      } else if (dayIndex === 4) {
+        if (weekNum < 25) routine = NON_RUNNING_ROUTINES.sessionB;
+      } else if (dayIndex === 6 && weekNum < 25) {
+        routine = NON_RUNNING_ROUTINES.sundayWarmup;
+      }
+
+      if (!routine) return '';
+
+      return `
+        <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3.5 border-b border-slate-200 dark:border-[#242E42]">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Ordered Non-Running Routine</span>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${routine.title}</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${routine.when}</p>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono-num font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 self-start sm:self-center">
+              ${routine.duration}
+            </span>
+          </div>
+
+          <div class="divide-y divide-slate-200 dark:divide-[#242E42]/70 mt-2">
+            ${routine.exercises
+              .map((ex, idx) => {
+                const exCheckId = `ex-${weekNum}-${dayIndex}-${idx}`;
+                const isChecked = !!state.profile.completedTasks[exCheckId];
+                return `
+                  <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1 pr-2">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <input
+                          type="checkbox"
+                          ${isChecked ? 'checked' : ''}
+                          onchange="toggleTask('${exCheckId}')"
+                          class="w-4 h-4 rounded border-slate-400 dark:border-slate-600 bg-white dark:bg-[#181F2E] text-emerald-500 cursor-pointer shrink-0"
+                        />
+                        <span class="w-6 h-6 rounded-full bg-amber-400 text-slate-950 text-xs font-mono-num font-bold inline-flex items-center justify-center shrink-0">
+                          ${idx + 1}
+                        </span>
+                        <span class="font-semibold text-sm ${isChecked ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white'}">${ex.name}</span>
+                        <span class="text-xs font-mono-num font-semibold px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                          ${ex.setsReps}
+                        </span>
+                        <span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 dark:bg-[#181F2E] text-amber-700 dark:text-amber-300 border border-slate-200 dark:border-[#242E42]">
+                          ${ex.tempo}
+                        </span>
+                      </div>
+                      <p class="text-xs text-slate-600 dark:text-slate-400 pl-8">${ex.cues}</p>
+                    </div>
+                    <a
+                      href="${ex.videoUrl}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="ml-8 sm:ml-0 shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/35 hover:bg-rose-500/25 transition"
+                    >
+                      <span>▶ Watch Demo</span>
+                    </a>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderTodayTab(ctx) {
+      const { weekData, dayIndex } = ctx;
+      const { tasks, dayName } = buildDailyTasks(state.selectedDate);
+      const completedCount = tasks.filter(t => !!state.profile.completedTasks[t.id]).length;
+      const progressPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+      const kmInfo = getWeeklyKmDisplay(weekData);
+      const kmPct = weekData.volumeKm > 0 ? Math.min(100, Math.round((kmInfo.km / weekData.volumeKm) * 100)) : 0;
+
+      const weekDays = Array.from({ length: 7 }, (_, i) => {
+        const dISO = addDaysISO(weekData.startISO, i);
+        const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        const dt = parseISO(dISO);
+        return {
+          iso: dISO,
+          dayLabel: labels[i],
+          dayNum: dt.getUTCDate(),
+          isSelected: dISO === state.selectedDate,
+          isToday: dISO === DEFAULT_TODAY_ISO,
+          isRaceDay: dISO === RACE_DAY_ISO
+        };
+      });
+
+      const prevDayISO = addDaysISO(state.selectedDate, -1);
+      const nextDayISO = addDaysISO(state.selectedDate, 1);
+      const canPrev = diffDaysISO(prevDayISO, PLAN_START_ISO) >= 0;
+      const canNext = diffDaysISO(nextDayISO, PLAN_START_ISO) <= 25 * 7 - 1;
+
+      return `
+        <div class="space-y-5">
+          ${renderPainBanner()}
+
+          <div class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-mono-num font-bold uppercase px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-[#181F2E] text-sky-700 dark:text-sky-300 border border-slate-200 dark:border-[#242E42]">
+                    Week ${weekData.week} of 25
+                  </span>
+                  ${
+                    weekData.isDeload
+                      ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/35">DELOAD WEEK</span>`
+                      : `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35">Focus: ${weekData.focus}</span>`
+                  }
+                  <span class="text-xs font-mono-num font-semibold px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    Wk Km: ${kmInfo.km} / ${weekData.volumeKm} km
+                  </span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
+                  ${formatReadableDate(state.selectedDate)}
+                  ${state.selectedDate === DEFAULT_TODAY_ISO ? `<span class="ml-2 text-xs font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 align-middle">Today</span>` : ''}
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">${weekData.phaseName}</p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  ${canPrev ? `onclick="setSelectedDate('${prevDayISO}')"` : 'disabled'}
+                  class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-[#242E42] bg-slate-100 dark:bg-[#181F2E] text-slate-800 dark:text-slate-200 hover:border-sky-400 disabled:opacity-40 cursor-pointer"
+                >
+                  ← Prev Day
+                </button>
+                <button
+                  type="button"
+                  ${canNext ? `onclick="setSelectedDate('${nextDayISO}')"` : 'disabled'}
+                  class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-[#242E42] bg-slate-100 dark:bg-[#181F2E] text-slate-800 dark:text-slate-200 hover:border-sky-400 disabled:opacity-40 cursor-pointer"
+                >
+                  Next Day →
+                </button>
+                <button
+                  type="button"
+                  onclick="setSelectedDate('${DEFAULT_TODAY_ISO}')"
+                  class="px-3 py-2 rounded-xl text-xs font-semibold bg-sky-500 text-slate-950 hover:bg-sky-400 transition cursor-pointer"
+                >
+                  Dec 14
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-1.5 sm:gap-2 pt-2 border-t border-slate-200 dark:border-[#242E42]">
+              ${weekDays
+                .map(wd => `
+                  <button
+                    type="button"
+                    onclick="setSelectedDate('${wd.iso}')"
+                    class="py-2 px-1 rounded-xl border text-center transition cursor-pointer flex flex-col items-center ${
+                      wd.isSelected
+                        ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-sm'
+                        : wd.isRaceDay
+                        ? 'bg-indigo-500/20 text-indigo-800 dark:text-indigo-200 border-indigo-400/50'
+                        : 'bg-slate-50 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#242E42] hover:border-sky-400/60'
+                    }"
+                  >
+                    <span class="text-[11px] font-semibold opacity-85">${wd.dayLabel}</span>
+                    <span class="text-sm sm:text-base font-mono-num font-bold mt-0.5">${wd.dayNum}</span>
+                    ${
+                      wd.isToday && !wd.isSelected
+                        ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1"></span>`
+                        : wd.isRaceDay
+                        ? `<span class="text-[9px] font-bold uppercase mt-0.5">Race</span>`
+                        : `<span class="h-1.5 mt-1"></span>`
+                    }
+                  </button>
+                `)
+                .join('')}
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <span class="text-slate-500 dark:text-slate-400">Daily Checklist (${dayName})</span>
+                  <span class="font-mono-num text-emerald-600 dark:text-emerald-300">${completedCount} / ${tasks.length} (${progressPct}%)</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-200 dark:bg-[#0B0E14] border border-slate-300/60 dark:border-[#242E42] rounded-full overflow-hidden">
+                  <div class="h-full bg-emerald-400 transition-all duration-300 rounded-full" style="width: ${progressPct}%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <span class="text-slate-500 dark:text-slate-400">Week ${weekData.week} Logged Km ${kmInfo.isManual ? '(Manual)' : '(Auto)'}</span>
+                  <div class="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="120"
+                      value="${kmInfo.km}"
+                      onchange="updateLoggedKm(${weekData.week}, this.value)"
+                      aria-label="Log weekly kilometers"
+                      class="w-16 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B0E14] text-slate-900 dark:text-white border border-slate-300 dark:border-[#242E42] font-mono-num text-xs text-right"
+                    />
+                    <span class="font-mono-num text-sky-600 dark:text-sky-300">/ ${weekData.volumeKm} km (${kmPct}%)</span>
+                  </div>
+                </div>
+                <div class="w-full h-2.5 bg-slate-200 dark:bg-[#0B0E14] border border-slate-300/60 dark:border-[#242E42] rounded-full overflow-hidden">
+                  <div class="h-full bg-sky-400 transition-all duration-300 rounded-full" style="width: ${kmPct}%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section class="space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Daily Checklist
+            </h3>
+            ${tasks
+              .map(task => {
+                const done = !!state.profile.completedTasks[task.id];
+                return `
+                  <div
+                    onclick="toggleTask('${task.id}')"
+                    class="bg-white dark:bg-[#121722] border rounded-2xl p-4 sm:p-5 shadow-sm transition cursor-pointer select-none flex items-start gap-3.5 ${
+                      done
+                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        : 'border-slate-200 dark:border-[#242E42] hover:border-sky-400'
+                    }"
+                  >
+                    <input
+                      type="checkbox"
+                      ${done ? 'checked' : ''}
+                      onclick="event.stopPropagation(); toggleTask('${task.id}')"
+                      class="mt-1 w-5 h-5 rounded border-slate-400 dark:border-slate-600 bg-white dark:bg-[#181F2E] text-emerald-500 cursor-pointer shrink-0"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${task.badgeColor}">
+                            ${task.badge}
+                          </span>
+                          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${task.category}</span>
+                        </div>
+                        <span class="text-xs font-mono-num text-slate-500 dark:text-slate-400">${task.meta}</span>
+                      </div>
+                      <h4 class="text-base font-bold mt-1.5 ${done ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white'}">
+                        ${task.title}
+                      </h4>
+                      <p class="text-xs sm:text-sm mt-1 leading-relaxed ${done ? 'text-slate-400 dark:text-slate-500' : 'text-slate-600 dark:text-slate-300'}">
+                        ${task.detail}
+                      </p>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </section>
+
+          ${renderExerciseChecklistForDay(dayIndex, weekData.week)}
+
+          <div class="bg-slate-200/70 dark:bg-[#181F2E] border border-slate-300 dark:border-[#242E42] rounded-2xl p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+            <strong class="text-emerald-700 dark:text-emerald-400">Schedule & Winter Treadmill Notes:</strong>
+            Long runs are on <strong>Sunday</strong>, complete rest is on <strong>Saturday</strong>, Wednesday pairs quality running with PM heavy tendon strength (<strong>Session A</strong>), Monday/Thursday include foot prehab, Tuesday includes hip/ankle mobility & core, Friday covers upper body & core, and winter weekday treadmill runs use <strong>1.0% incline</strong> and <strong>170–180 spm</strong> cadence.
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScheduleTab() {
+      const filteredWeeks = WEEKS_DATA.filter(w => {
+        if (state.scheduleFilter === 'deload' && !w.isDeload) return false;
+        if (state.scheduleFilter === 'hmp') {
+          const blob = `${w.focus} ${w.wedWorkout} ${w.sunWorkout}`.toLowerCase();
+          if (!blob.includes('hmp') && !blob.includes('5:27') && !blob.includes('threshold')) return false;
+        }
+        if (state.scheduleQuery.trim() !== '') {
+          const q = state.scheduleQuery.trim().toLowerCase();
+          const hay = `week ${w.week} ${w.datesLabel} ${w.phaseName} ${w.focus} ${w.wedWorkout} ${w.sunWorkout} ${w.strengthFocus} ${w.volumeKm}km`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const totalLoggedKm = WEEKS_DATA.reduce((acc, w) => acc + getWeeklyKmDisplay(w).km, 0);
+
+      return `
+        <div class="space-y-6">
+          <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">Race Target • Saturday, May 29, 2027</span>
+                <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Sub-1:55:00 Half Marathon Splits (5:27 /km Avg • 8:46 /mi)</h2>
+              </div>
+              <span class="text-xs font-mono-num font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 self-start sm:self-center">
+                Total Logged: ${totalLoggedKm.toFixed(1)} km
+              </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${RACE_SPLITS.map(sp => `
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#181F2E] border border-slate-200 dark:border-[#242E42] space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">${sp.segment}</span>
+                    <span class="text-xs font-mono-num font-bold text-sky-600 dark:text-sky-300">${sp.paceKm}</span>
+                  </div>
+                  <p class="text-xs font-mono-num text-slate-500 dark:text-slate-400">${sp.paceMi}</p>
+                  <p class="text-xs text-slate-700 dark:text-slate-300 pt-1">${sp.focus}</p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm space-y-3">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Training Pace Zones</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-[#242E42] text-slate-500 dark:text-slate-400 text-xs uppercase">
+                    <th class="py-2 pr-3">Zone</th>
+                    <th class="py-2 px-3">Pace (/km)</th>
+                    <th class="py-2 px-3">Pace (/mi)</th>
+                    <th class="py-2 px-3">Effort / HR</th>
+                    <th class="py-2 pl-3">Purpose</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-[#242E42]/70">
+                  ${PACE_ZONES.map(z => `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-[#181F2E]">
+                      <td class="py-2 pr-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">${z.zone} <span class="font-normal text-slate-500 dark:text-slate-400">(${z.label})</span></td>
+                      <td class="py-2 px-3 font-mono-num font-semibold text-emerald-600 dark:text-emerald-300 whitespace-nowrap">${z.paceKm}</td>
+                      <td class="py-2 px-3 font-mono-num text-slate-500 dark:text-slate-400 whitespace-nowrap">${z.paceMi}</td>
+                      <td class="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">${z.rpe} • ${z.hr}</td>
+                      <td class="py-2 pl-3 text-slate-600 dark:text-slate-400">${z.purpose}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">25-Week Training & Kilometer Log</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Edit logged km inline to sync to your account, or click a week row to open its Monday.</p>
+              </div>
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-[#0B0E14] p-1 rounded-xl border border-slate-200 dark:border-[#242E42]">
+                  <button type="button" onclick="setScheduleFilter('all')" class="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${state.scheduleFilter === 'all' ? 'bg-sky-500 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">All</button>
+                  <button type="button" onclick="setScheduleFilter('deload')" class="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${state.scheduleFilter === 'deload' ? 'bg-rose-500 text-white' : 'text-slate-600 dark:text-slate-300'}">Deloads</button>
+                  <button type="button" onclick="setScheduleFilter('hmp')" class="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${state.scheduleFilter === 'hmp' ? 'bg-amber-400 text-slate-950' : 'text-slate-600 dark:text-slate-300'}">Threshold / HMP</button>
+                </div>
+                <input
+                  type="text"
+                  value="${state.scheduleQuery}"
+                  oninput="setScheduleQuery(this.value)"
+                  placeholder="Filter weeks..."
+                  class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0B0E14] text-slate-900 dark:text-white border border-slate-300 dark:border-[#242E42]"
+                />
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-[#242E42] text-slate-500 dark:text-slate-400 uppercase">
+                    <th class="py-2 pr-2">Wk</th>
+                    <th class="py-2 px-2">Dates</th>
+                    <th class="py-2 px-2">Focus</th>
+                    <th class="py-2 px-2">Target</th>
+                    <th class="py-2 px-2">Logged Km</th>
+                    <th class="py-2 px-2">Wednesday</th>
+                    <th class="py-2 pl-2">Sunday Long Run</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-[#242E42]/70">
+                  ${filteredWeeks.map(w => {
+                    const kmInfo = getWeeklyKmDisplay(w);
+                    return `
+                      <tr class="${w.isDeload ? 'bg-rose-500/5' : 'hover:bg-slate-50 dark:hover:bg-[#181F2E]'}">
+                        <td class="py-2 pr-2 font-mono-num font-bold text-slate-900 dark:text-white cursor-pointer" onclick="setSelectedDate('${w.startISO}'); setActiveTab('today');">${w.week}</td>
+                        <td class="py-2 px-2 font-mono-num text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer" onclick="setSelectedDate('${w.startISO}'); setActiveTab('today');">${w.datesLabel}</td>
+                        <td class="py-2 px-2 whitespace-nowrap font-bold ${w.isDeload ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}">${w.focus}</td>
+                        <td class="py-2 px-2 font-mono-num text-slate-700 dark:text-slate-300 whitespace-nowrap">${w.volumeKm} km</td>
+                        <td class="py-2 px-2 whitespace-nowrap">
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            max="120"
+                            value="${kmInfo.km}"
+                            onchange="updateLoggedKm(${w.week}, this.value)"
+                            aria-label="Week ${w.week} logged kilometers"
+                            class="w-16 px-1.5 py-1 rounded bg-slate-100 dark:bg-[#0B0E14] text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-[#242E42] font-mono-num font-bold text-right"
+                          />
+                        </td>
+                        <td class="py-2 px-2 text-slate-700 dark:text-slate-300">${w.wedWorkout}</td>
+                        <td class="py-2 pl-2 text-slate-700 dark:text-slate-300">${w.sunWorkout}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderTendonsTab() {
+      const allRoutines = [
+        NON_RUNNING_ROUTINES.sessionA,
+        NON_RUNNING_ROUTINES.footPrehab,
+        NON_RUNNING_ROUTINES.mobilityCore,
+        NON_RUNNING_ROUTINES.sessionB,
+        NON_RUNNING_ROUTINES.sundayWarmup
+      ];
+
+      return `
+        <div class="space-y-6">
+          ${renderPainBanner()}
+
+          <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm space-y-4">
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">The 4 Golden Rules of Tendon Resilience</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              ${FOUR_GOLDEN_RULES.map(r => `
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#181F2E] border border-slate-200 dark:border-[#242E42] space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded bg-emerald-400 text-slate-950">${r.num}</span>
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white">${r.title}</h3>
+                  </div>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-1">${r.detail}</p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          ${allRoutines.map(routine => `
+            <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-[#242E42]">
+                <div>
+                  <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${routine.title}</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">${routine.when}</p>
+                </div>
+                <span class="text-xs font-mono-num font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35 self-start sm:self-center">
+                  ${routine.duration}
+                </span>
+              </div>
+              <div class="divide-y divide-slate-200 dark:divide-[#242E42]/70 mt-1">
+                ${routine.exercises.map((ex, i) => `
+                  <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-mono-num font-bold text-amber-600 dark:text-amber-400">${i + 1}.</span>
+                        <span class="text-sm font-bold text-slate-900 dark:text-white">${ex.name}</span>
+                        <span class="text-xs font-mono-num px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">${ex.setsReps}</span>
+                        <span class="text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-[#181F2E] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#242E42]">${ex.tempo}</span>
+                      </div>
+                      <p class="text-xs text-slate-600 dark:text-slate-400 pl-5">${ex.cues}</p>
+                    </div>
+                    <a
+                      href="${ex.videoUrl}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="ml-5 sm:ml-0 shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/35 hover:bg-rose-500/25 transition"
+                    >
+                      <span>▶ ${ex.videoTitle}</span>
+                    </a>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderFuelingTab() {
+      const w = Number(state.profile.weightKg) || 70;
+      return `
+        <div class="space-y-6">
+          <section class="bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Cloud-Synced Macro Targets</span>
+                <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Daily Fueling & 48-Hour Carb-Load</h2>
+              </div>
+              <label class="flex items-center gap-2 bg-slate-100 dark:bg-[#181F2E] border border-slate-300 dark:border-[#242E42] px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200">
+                <span>Body Weight (kg):</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="150"
+                  value="${w}"
+                  onchange="setWeightKg(this.value)"
+                  class="w-16 font-mono-num font-bold text-slate-900 dark:text-white bg-white dark:bg-[#0B0E14] border border-slate-300 dark:border-[#242E42] rounded-lg px-2 py-1 text-center"
+                />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#181F2E] border border-slate-200 dark:border-[#242E42]">
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Easy / Base Carbs (4–5 g/kg)</span>
+                <p class="text-lg font-mono-num font-extrabold text-slate-900 dark:text-white mt-1">${Math.round(w * 4)}–${Math.round(w * 5)} g/day</p>
+              </div>
+              <div class="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30">
+                <span class="text-xs font-semibold text-sky-700 dark:text-sky-300">Tue & Sat High-Carb (6–7 g/kg)</span>
+                <p class="text-lg font-mono-num font-extrabold text-sky-900 dark:text-sky-200 mt-1">${Math.round(w * 6)}–${Math.round(w * 7)} g/day</p>
+              </div>
+              <div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/35">
+                <span class="text-xs font-semibold text-amber-800 dark:text-amber-300">May 27–28 Carb-Load (7–8 g/kg)</span>
+                <p class="text-lg font-mono-num font-extrabold text-amber-950 dark:text-amber-200 mt-1">${Math.round(w * 7)}–${Math.round(w * 8)} g/day</p>
+              </div>
+              <div class="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Daily Protein (1.6–2.0 g/kg)</span>
+                <p class="text-lg font-mono-num font-extrabold text-emerald-900 dark:text-emerald-200 mt-1">${Math.round(w * 1.6)}–${Math.round(w * 2.0)} g/day</p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#181F2E] border border-slate-200 dark:border-[#242E42] text-xs sm:text-sm text-slate-700 dark:text-slate-200 space-y-1.5">
+              <p>• <strong>Collagen Timing:</strong> 15g hydrolyzed collagen + 50mg Vitamin C 45–60 min before Wednesday Session A and Sunday Long Runs.</p>
+              <p>• <strong>Gut Training (From Week 8 on Long Runs &gt;75 min):</strong> 45–60g carbs/hr (~1 gel every 28–32 min with 100–150ml water) + 400–600mg sodium/hr.</p>
+              <p>• <strong>Race Morning (May 29, T -3:00):</strong> ${Math.round(w * 1.5)}–${Math.round(w * 2.0)}g easily digested carbs + ~400ml water with electrolytes.</p>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function attachAuthListeners() {
+      const authForm = document.getElementById('auth-form');
+      if (authForm) {
+        authForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!isFirebaseConfigured || !auth) {
+            state.authError = 'Please configure FIREBASE_CONFIG before signing in.';
+            render();
+            return;
+          }
+
+          state.authError = '';
+          state.authSubmitting = true;
+          render();
+
+          const emailEl = document.getElementById('auth-email');
+          const passEl = document.getElementById('auth-password');
+          const userEl = document.getElementById('auth-username');
+
+          const email = emailEl ? emailEl.value.trim() : '';
+          const password = passEl ? passEl.value : '';
+          const username = userEl ? userEl.value.trim() : '';
+
+          try {
+            if (state.authMode === 'signup') {
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
+              await setDoc(
+                doc(db, 'users', cred.user.uid),
+                {
+                  username,
+                  completedTasks: {},
+                  loggedKmByWeek: {},
+                  painStatus: 'green',
+                  weightKg: 70,
+                  createdAt: new Date().toISOString()
+                },
+                { merge: true }
+              );
+            } else {
+              await signInWithEmailAndPassword(auth, email, password);
+            }
+          } catch (err) {
+            state.authError = formatFriendlyAuthError(err.code);
+          } finally {
+            state.authSubmitting = false;
+            render();
+          }
+        });
+      }
+
+      const toggleModeBtn = document.getElementById('toggle-auth-mode');
+      if (toggleModeBtn) {
+        toggleModeBtn.addEventListener('click', () => {
+          state.authMode = state.authMode === 'login' ? 'signup' : 'login';
+          state.authError = '';
+          render();
+        });
+      }
+
+      const handleLogout = async () => {
+        if (!auth) return;
+        try {
+          await signOut(auth);
+        } catch (err) {
+          console.error('Sign out error:', err);
+        }
+      };
+
+      const logoutDesktop = document.getElementById('logout-btn-desktop');
+      if (logoutDesktop) logoutDesktop.addEventListener('click', handleLogout);
+
+      const logoutMobile = document.getElementById('logout-btn-mobile');
+      if (logoutMobile) logoutMobile.addEventListener('click', handleLogout);
+    }
+
+    function render() {
+      applyThemeClass();
+      const ctx = getContextForDate(state.selectedDate);
+
+      let mainHtml = '';
+      if (!state.user) {
+        mainHtml = renderAuthScreen();
+      } else if (state.loadingUserData) {
+        mainHtml = `
+          <div class="max-w-md mx-auto my-12 text-center bg-white dark:bg-[#121722] border border-slate-200 dark:border-[#242E42] rounded-2xl p-6">
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Loading your training account...</p>
+          </div>
+        `;
+      } else {
+        switch (state.activeTab) {
+          case 'schedule':
+            mainHtml = renderScheduleTab();
+            break;
+          case 'tendons':
+            mainHtml = renderTendonsTab();
+            break;
+          case 'fueling':
+            mainHtml = renderFuelingTab();
+            break;
+          case 'today':
+          default:
+            mainHtml = renderTodayTab(ctx);
+            break;
+        }
+      }
+
+      document.getElementById('app').innerHTML = `
+        ${renderHeader()}
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+          ${mainHtml}
+        </main>
+        <footer class="border-t border-slate-200 dark:border-[#242E42] bg-white dark:bg-[#121722] py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+          Sub-1:55 Half Marathon Coach • Dec 7, 2026 – May 29, 2027 • Cloud-Synced Progress
+        </footer>
+      `;
+
+      attachAuthListeners();
+    }
+
+    if (auth) {
+      onAuthStateChanged(auth, async (user) => {
+        state.user = user || null;
+        if (user) {
+          await loadUserProfile(user.uid);
+        } else {
+          state.profile = {
+            username: '',
+            completedTasks: {},
+            loggedKmByWeek: {},
+            painStatus: 'green',
+            weightKg: 70
+          };
+          state.syncStatus = 'Signed out';
+          render();
+        }
+      });
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>
